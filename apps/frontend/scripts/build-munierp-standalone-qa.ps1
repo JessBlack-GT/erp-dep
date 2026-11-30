@@ -1,8 +1,13 @@
 param(
     [string]$OutputDirectory = '',
+    [string]$ApiBaseUrl = 'https://yj-nexo-munierp-qa.onrender.com/api/v1',
     [switch]$SkipChecks
 )
 $ErrorActionPreference = 'Stop'
+if ($ApiBaseUrl -cnotmatch '^https://[a-z0-9-]+\.onrender\.com/api/v1$' -or
+    $ApiBaseUrl -eq 'https://yj-nexo-api.onrender.com/api/v1') {
+    throw 'Destino Android inválido. Solo se admite una API QA HTTPS de Render bajo /api/v1.'
+}
 $frontend = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $android = Join-Path $frontend 'android'
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path (Split-Path $frontend -Parent) '..\..\apk-munierp-standalone' }
@@ -10,12 +15,13 @@ if (-not $SkipChecks) {
     & node (Join-Path $PSScriptRoot 'check-munierp-standalone.cjs')
     if ($LASTEXITCODE -ne 0) { throw 'Falló la comprobación de independencia.' }
 }
-$vars = @('YJ_NEXO_ATLAS_QA_ANDROID_RELEASE', 'YJ_NEXO_QA_VERSION_CODE', 'YJ_NEXO_QA_KEYSTORE', 'EXPO_PUBLIC_API_BASE_URL', 'PUBLIC_API_BASE_URL', 'YJ_NEXO_LOCAL_QA')
+$vars = @('YJ_NEXO_ATLAS_QA_ANDROID_RELEASE', 'YJ_NEXO_QA_VERSION_CODE', 'YJ_NEXO_QA_KEYSTORE', 'EXPO_PUBLIC_API_BASE_URL', 'PUBLIC_API_BASE_URL', 'YJ_NEXO_LOCAL_QA', 'MUNIERP_STANDALONE_API_BASE_URL')
 $before = @{}
 foreach ($key in $vars) { $before[$key] = [Environment]::GetEnvironmentVariable($key) }
 Push-Location $android
 try {
     foreach ($key in $vars) { [Environment]::SetEnvironmentVariable($key, $null) }
+    [Environment]::SetEnvironmentVariable('MUNIERP_STANDALONE_API_BASE_URL', $ApiBaseUrl)
     & .\gradlew.bat --no-daemon :app:assembleRelease
     if ($LASTEXITCODE -ne 0) { throw 'La compilación Android falló.' }
 } finally {
@@ -46,7 +52,7 @@ try {
     if (-not $entry) { throw 'No se incluyó el bundle JavaScript.' }
     $reader = [System.IO.StreamReader]::new($entry.Open(), [System.Text.Encoding]::ASCII)
     try { $bundle = $reader.ReadToEnd() } finally { $reader.Dispose() }
-    if (-not $bundle.Contains('https://yj-nexo-munierp-qa.onrender.com/api/v1') -or
+    if (-not $bundle.Contains($ApiBaseUrl) -or
         -not $bundle.Contains('munierp-standalone-shell')) {
         throw 'El APK no apunta a la API QA o no contiene el inicio municipal independiente.'
     }
@@ -55,5 +61,6 @@ New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $target = Join-Path $OutputDirectory ('MuniERP-IA-Standalone-QA-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.apk')
 Copy-Item -LiteralPath $apk -Destination $target
 Write-Host "APK independiente verificado: $target"
+Write-Host "API de destino de esta compilación: $ApiBaseUrl"
 Write-Host 'Paquete com.munierp.ia.qa | Instalación paralela a YJ Nexo | Firma QA NO apta para producción'
 Write-Host "SHA-256: $((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash)"

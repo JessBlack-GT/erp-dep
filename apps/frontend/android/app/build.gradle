@@ -16,6 +16,8 @@ if (municipalQaRelease) {
 // Obligar a recompilar el JS al cambiar entre distribución normal y QA, incluso con caché de Gradle.
 tasks.matching { it.name == "createBundleReleaseJsAndAssets" }.configureEach {
     inputs.property("yjNexoMunicipalApiTarget", municipalQaRelease ? "atlas-qa" : "normal")
+    // Cambiar de API exige regenerar el bundle, incluso cuando Gradle tiene caché.
+    inputs.property("munierpStandaloneApiBaseUrl", System.getenv("MUNIERP_STANDALONE_API_BASE_URL") ?: "legacy-qa")
 }
 
 /**

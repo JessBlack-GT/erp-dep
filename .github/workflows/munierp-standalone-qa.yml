@@ -1,0 +1,29 @@
+name: MuniERP IA standalone QA (sin secretos)
+on:
+  push:
+    branches: [feature/munierp-standalone]
+  pull_request:
+    branches: [feature/munierp-standalone]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --include=dev
+      - name: Validaciones de aislamiento
+        run: node apps/frontend/scripts/check-munierp-standalone.cjs
+      - name: Guardia Render QA (sin Atlas ni secretos)
+        run: npm exec --workspace apps/backend -- mocha --timeout 10000 tests/municipal/render-qa.test.js tests/municipal/standalone-render-guard.test.js
+      - name: Pruebas municipales del frontend
+        run: npm test --workspace apps/frontend -- --testPathPattern='municipal.standalone|municipal.standalone-phase1|municipal.intake-recovery|municipal.frontend|municipal.integration|municipal.android-navigation'
+      - name: Compilación web standalone
+        env:
+          EXPO_PUBLIC_API_BASE_URL: /api/v1
+        run: npm run build:web --workspace apps/frontend

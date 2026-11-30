@@ -15,7 +15,8 @@ export function getApiTarget({ dev, atlasQaUrl, localQa, configuredUrl }) {
 
 export const API_TARGET = getApiTarget({
   dev: false,
-  atlasQaUrl: Platform.OS === 'web' ? '/api/v1' : 'https://yj-nexo-munierp-qa.onrender.com/api/v1',
+  atlasQaUrl: Platform.OS === 'web' ? '/api/v1'
+    : (process.env.MUNIERP_STANDALONE_API_BASE_URL || 'https://yj-nexo-munierp-qa.onrender.com/api/v1'),
   localQa: false,
   configuredUrl: undefined,
 });

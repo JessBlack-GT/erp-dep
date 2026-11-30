@@ -7,7 +7,7 @@
 - Android QA: paquete independiente `com.munierp.ia.qa`, distinto a `com.erpsystem`. Se puede instalar al mismo tiempo. Se firma con la configuración debug para QA; una distribución real exige un keystore privado y circuito de publicación separado.
 - La web hace solicitudes a `/api/v1` por el mismo origen HTTPS del nuevo servicio Render. Android QA apunta temporalmente a la API municipal QA existente en `https://yj-nexo-munierp-qa.onrender.com/api/v1`.
 - Los datos continúan en Atlas `munierp_qa` y las identidades actuales son sintéticas, NO un servicio productivo municipal.
-- El isotipo M y favicon son *aprobado en Figmaes*, no la identidad definitiva. Reemplazar por exportaciones de Figma sin alterar el funcionamiento.
+- El logotipo horizontal y el isotipo **son los aprobados en Figma** (nodos 2:444 y 2:495). No rediseñarlos ni sustituirlos.
 - No expone textos de diagnóstico QA dentro de la interfaz de usuario.
 - En futuras versiones: aislar autenticación real, preparar dominio propio y servicio Render separado, claves de firma definitivas, flujos de CI y pruebas E2E web/Android.
 
@@ -22,7 +22,9 @@ Remove-Item Env:\EXPO_PUBLIC_API_BASE_URL
 pwsh -NoProfile -File apps/frontend/scripts/build-munierp-standalone-qa.ps1
 ```
 
-**Importante:** la web no se publica cambiando `main` ni sobrescribiendo la instancia actual. Crear nuevo servicio Render desde esta rama cuando pase la validación, con las variables privadas del entorno municipal QA. Verificar la configuración antes de usar cualquier información real.
+**Importante:** la web no se publica cambiando `main` ni sobrescribiendo la instancia actual. Para un servicio Render **nuevo** usar `MUNICIPAL_QA_DEPLOYMENT=standalone`, una URL exclusiva `munierp-ia-standalone-qa*.onrender.com` y la rama `feature/munierp-standalone`. No modificar el Render anterior. Las variables privadas y Atlas QA deben configurarse por un operador autorizado. Véase `docs/munierp/22-STANDALONE-FASE1.md`. No usar datos reales.
+
+El APK sigue apuntando al QA anterior por defecto para no interrumpir las pruebas. **Solo tras validar el nuevo servicio** recompilar con `-ApiBaseUrl https://<nuevo-servicio>.onrender.com/api/v1`. No confundir la compilación web con el despliegue.
 
 ## Identidad aprobada de Figma (sin modificar el original)
 
