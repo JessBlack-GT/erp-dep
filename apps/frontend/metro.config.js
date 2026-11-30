@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
@@ -27,7 +28,15 @@ const config = {
     ...new Set([workspaceRoot, ...realModuleLocations]),
   ],
 
-  cacheVersion: 'munierp-standalone-real-modules-v1',
+  // F0: la caché depende de la variante y del destino de API para no servir un bundle de otra compilación.
+  cacheVersion: [
+    'yj-nexo',
+    process.env.YJ_APP_VARIANT || 'yjnexo',
+    process.env.YJ_NEXO_ATLAS_QA_ANDROID_RELEASE === '1' ? 'atlas-qa' : 'standard',
+    process.env.YJ_NEXO_LOCAL_QA === '1' ? 'local-qa' : 'no-local-qa',
+    crypto.createHash('sha256').update(process.env.MUNIERP_STANDALONE_API_BASE_URL || '').digest('hex').slice(0, 12),
+    'real-modules-v2',
+  ].join('-'),
 
   resolver: {
     nodeModulesPaths: realModuleLocations,

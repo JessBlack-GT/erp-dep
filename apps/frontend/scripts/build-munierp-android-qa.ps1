@@ -8,7 +8,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $original = (Resolve-Path -LiteralPath $OriginalApk).Path
 $android = (Resolve-Path (Join-Path $PSScriptRoot '..\android')).Path
-$built = Join-Path $android 'app\build\outputs\apk\release\app-release.apk'
+# F0: YJ Nexo es el flavor 'yjnexo'; su salida release tiene ruta propia.
+$built = Join-Path $android 'app\build\outputs\apk\yjnexo\release\app-yjnexo-release.apk'
 if ($built -ieq $original) { throw 'Compila desde la copia de QA, no en la carpeta que conserva el APK anterior.' }
 if (!$Keystore) {
     $Keystore = Join-Path (Split-Path -Parent $original) '..\..\..\..\debug.keystore'
@@ -61,7 +62,7 @@ if ($PreviousQaApk) {
 $nextVersion = $highestVersion + 1
 if ($nextVersion -gt 2100000000) { throw 'versionCode fuera del rango admitido.' }
 
-$envNames = @('YJ_NEXO_ATLAS_QA_ANDROID_RELEASE', 'YJ_NEXO_QA_VERSION_CODE', 'YJ_NEXO_QA_KEYSTORE')
+$envNames = @('YJ_NEXO_ATLAS_QA_ANDROID_RELEASE', 'YJ_NEXO_QA_VERSION_CODE', 'YJ_NEXO_QA_KEYSTORE', 'YJ_APP_VARIANT', 'MUNIERP_STANDALONE_API_BASE_URL', 'MUNIERP_QA_VERSION_CODE')
 $savedEnv = @{}
 foreach ($name in $envNames) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
 Push-Location $android
@@ -69,7 +70,11 @@ try {
     $env:YJ_NEXO_ATLAS_QA_ANDROID_RELEASE = '1'
     $env:YJ_NEXO_QA_VERSION_CODE = [string]$nextVersion
     $env:YJ_NEXO_QA_KEYSTORE = $keyFile
-    & .\gradlew.bat --no-daemon :app:assembleRelease
+    # Variante YJ Nexo explícita; ninguna variable de MuniERP puede mezclarse en este APK.
+    $env:YJ_APP_VARIANT = 'yjnexo'
+    [Environment]::SetEnvironmentVariable('MUNIERP_STANDALONE_API_BASE_URL', $null)
+    [Environment]::SetEnvironmentVariable('MUNIERP_QA_VERSION_CODE', $null)
+    & .\gradlew.bat --no-daemon :app:assembleYjnexoRelease
     if ($LASTEXITCODE -ne 0) { throw 'Gradle no terminó correctamente. No se exportó el APK.' }
 } finally {
     Pop-Location

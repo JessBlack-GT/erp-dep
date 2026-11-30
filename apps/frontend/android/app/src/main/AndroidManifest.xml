@@ -5,8 +5,8 @@
     <application
       android:name="com.erpsystem.MainApplication"
       android:label="${yjNexoAppLabel}"
-      android:icon="@drawable/munierp_brand"
-      android:roundIcon="@drawable/munierp_brand"
+      android:icon="${appIcon}"
+      android:roundIcon="${appRoundIcon}"
       android:allowBackup="false"
       android:theme="@style/AppTheme">
       <activity

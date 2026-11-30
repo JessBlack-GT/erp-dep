@@ -13,11 +13,54 @@ if (municipalQaRelease) {
         throw new GradleException("Falta el keystore original de YJ Nexo para firmar el APK QA.")
     }
 }
+// F0 — dos variantes con el mismo código: yjnexo (YJ Nexo ERP, por defecto) y munierp (MuniERP IA).
+// El destino de API se inyecta en el bundle con Babel a partir del entorno del proceso, por eso cada
+// invocación de Gradle compila UNA sola variante (guardia en taskGraph.whenReady, más abajo).
+def appVariant = System.getenv("YJ_APP_VARIANT") ?: "yjnexo"
+def munierpApiBaseUrl = System.getenv("MUNIERP_STANDALONE_API_BASE_URL") ?: ""
+def munierpVersionCode = System.getenv("MUNIERP_QA_VERSION_CODE") ?: ""
+def munierpVersionValid = (munierpVersionCode ==~ /[1-9][0-9]{0,9}/) &&
+    munierpVersionCode.toLong() >= 2L && munierpVersionCode.toLong() <= 2100000000L
+if (!(appVariant in ["yjnexo", "munierp"])) {
+    throw new GradleException("YJ_APP_VARIANT debe ser 'yjnexo' o 'munierp'.")
+}
+if (municipalQaRelease && appVariant != "yjnexo") {
+    throw new GradleException("El modo QA heredado (YJ_NEXO_ATLAS_QA_ANDROID_RELEASE) solo se admite con la variante yjnexo.")
+}
+
 // Obligar a recompilar el JS al cambiar entre distribución normal y QA, incluso con caché de Gradle.
-tasks.matching { it.name == "createBundleReleaseJsAndAssets" }.configureEach {
+tasks.matching { it.name ==~ /createBundle\w*ReleaseJsAndAssets/ }.configureEach {
     inputs.property("yjNexoMunicipalApiTarget", municipalQaRelease ? "atlas-qa" : "normal")
     // Cambiar de API exige regenerar el bundle, incluso cuando Gradle tiene caché.
-    inputs.property("munierpStandaloneApiBaseUrl", System.getenv("MUNIERP_STANDALONE_API_BASE_URL") ?: "legacy-qa")
+    inputs.property("munierpStandaloneApiBaseUrl", munierpApiBaseUrl ?: "none")
+    inputs.property("yjAppVariant", appVariant)
+}
+
+gradle.taskGraph.whenReady { graph ->
+    def names = graph.allTasks.findAll { it.project == project }.collect { it.name }
+    def usesMunierp = names.any { it.contains("Munierp") }
+    def usesYjnexo = names.any { it.contains("Yjnexo") }
+    if (usesMunierp && usesYjnexo) {
+        throw new GradleException("Compile una sola variante por invocación: :app:assembleYjnexoRelease o :app:assembleMunierpRelease.")
+    }
+    if (usesYjnexo && appVariant != "yjnexo") {
+        throw new GradleException("Las tareas Yjnexo requieren YJ_APP_VARIANT vacío o 'yjnexo'.")
+    }
+    if (usesYjnexo && munierpApiBaseUrl) {
+        throw new GradleException("MUNIERP_STANDALONE_API_BASE_URL no se admite al compilar YJ Nexo.")
+    }
+    if (usesMunierp) {
+        if (appVariant != "munierp") {
+            throw new GradleException("Las tareas Munierp requieren YJ_APP_VARIANT=munierp.")
+        }
+        if (!(munierpApiBaseUrl ==~ /^https:\/\/[a-z0-9-]+\.onrender\.com\/api\/v1$/) ||
+                munierpApiBaseUrl == "https://yj-nexo-api.onrender.com/api/v1") {
+            throw new GradleException("MuniERP requiere MUNIERP_STANDALONE_API_BASE_URL HTTPS de un servicio QA (no la API productiva del ERP).")
+        }
+        if (names.any { it.contains("MunierpRelease") } && !munierpVersionValid) {
+            throw new GradleException("MuniERP release requiere MUNIERP_QA_VERSION_CODE entero entre 2 y 2100000000, mayor que el último APK distribuido.")
+        }
+    }
 }
 
 /**
@@ -43,6 +86,11 @@ react {
     //   skip the bundling of the JS bundle and the assets. By default is just 'debug'.
     //   If you add flavors like lite, prod, etc. you'll have to list your debuggableVariants.
     // debuggableVariants = ["liteDebug", "prodDebug"]
+    debuggableVariants = ["yjnexoDebug", "munierpDebug"]
+    // F0: la variante MuniERP empaqueta su propia entrada JS; YJ Nexo conserva index.js. Se elige por
+    // YJ_APP_VARIANT porque el plugin de React Native 0.72 no admite entryFile por variante; la guardia
+    // de taskGraph garantiza que cada invocación compile solo la variante que corresponde a esta entrada.
+    entryFile = file(appVariant == "munierp" ? "../../index.munierp.js" : "../../index.js")
 
     /* Bundling */
     //   A list containing the node command and its flags. Default is just 'node'.
@@ -97,12 +145,38 @@ android {
 
     namespace "com.erpsystem"
     defaultConfig {
-        applicationId "com.munierp.ia.qa"
+        applicationId "com.erpsystem"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode(municipalQaRelease ? municipalQaVersion.toInteger() : 1)
         versionName(municipalQaRelease ? "1.0-qa.${municipalQaVersion}" : "1.0")
-        manifestPlaceholders = [yjNexoAppLabel: "@string/app_name"]
+        manifestPlaceholders = [
+            yjNexoAppLabel: "@string/app_name",
+            appIcon: "@mipmap/ic_launcher",
+            appRoundIcon: "@mipmap/ic_launcher_round",
+        ]
+    }
+    flavorDimensions "app"
+    productFlavors {
+        yjnexo {
+            dimension "app"
+            applicationId "com.erpsystem"
+            buildConfigField "String", "JS_MAIN_MODULE", "\"index\""
+        }
+        munierp {
+            dimension "app"
+            // D-1: se conserva el identificador de los APK QA ya instalados.
+            applicationId "com.munierp.ia.qa"
+            versionCode(munierpVersionValid ? munierpVersionCode.toInteger() : 1)
+            versionName(munierpVersionValid ? "1.0-munierp-qa.${munierpVersionCode}" : "1.0")
+            buildConfigField "String", "JS_MAIN_MODULE", "\"index.munierp\""
+            // Logotipo aprobado de Figma, sin modificar (res/drawable-nodpi/munierp_brand.png).
+            manifestPlaceholders = [
+                yjNexoAppLabel: "@string/app_name",
+                appIcon: "@drawable/munierp_brand",
+                appRoundIcon: "@drawable/munierp_brand",
+            ]
+        }
     }
     signingConfigs {
         debug {

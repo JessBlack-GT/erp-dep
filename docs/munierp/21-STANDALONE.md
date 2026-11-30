@@ -1,5 +1,7 @@
 # MuniERP IA — Aplicación independiente, fase QA
 
+> **Nota F0 (2026-11-30):** sustituido por [`23-VARIANTES-F0.md`](23-VARIANTES-F0.md) en lo relativo al punto de entrada, al destino de API y a la identidad Android. MuniERP IA es una variante de compilación del mismo código que YJ Nexo ERP, no una sustitución. Este documento se conserva como historial.
+
 **Estado:** rama `feature/munierp-standalone`, no fusionar en `main` ni desplegar sobre el servicio actual.
 
 - Puntos de entrada separados a nivel de compilación: el frontend de esta rama solo presenta acceso y navegación municipal.

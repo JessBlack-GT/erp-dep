@@ -1,0 +1,5 @@
+<resources>
+    <!-- Variante MuniERP IA (F0): prevalece sobre src/main/res/values/strings.xml. -->
+    <string name="app_name">MuniERP IA</string>
+    <string name="qa_app_name">MuniERP IA QA</string>
+</resources>

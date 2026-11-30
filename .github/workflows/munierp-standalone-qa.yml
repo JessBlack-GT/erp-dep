@@ -1,15 +1,20 @@
-name: MuniERP IA standalone QA (sin secretos)
+name: YJ Nexo + MuniERP IA — CI de variantes (sin secretos)
+# F0: YJ Nexo ERP es la plataforma principal y MuniERP IA su extensión municipal. Ambas variantes
+# comparten código; este flujo ejecuta las suites completas (sin filtros) y compila las dos variantes.
+# No usa secretos, no despliega y no publica APK (se firman con un keystore desechable del runner).
 on:
   push:
     branches: [feature/munierp-standalone]
   pull_request:
     branches: [feature/munierp-standalone]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
+    name: Suites completas backend y frontend
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,13 +22,95 @@ jobs:
           node-version: '20'
           cache: npm
       - run: npm ci --include=dev
-      - name: Validaciones de aislamiento
+      - name: Comprobaciones estáticas de variantes
         run: node apps/frontend/scripts/check-munierp-standalone.cjs
-      - name: Guardia Render QA (sin Atlas ni secretos)
-        run: npm exec --workspace apps/backend -- mocha --timeout 10000 tests/municipal/render-qa.test.js tests/municipal/standalone-render-guard.test.js
-      - name: Pruebas municipales del frontend
-        run: npm test --workspace apps/frontend -- --testPathPattern='municipal.standalone|municipal.standalone-phase1|municipal.intake-recovery|municipal.frontend|municipal.integration|municipal.android-navigation'
-      - name: Compilación web standalone
+      - name: Backend (suite completa)
+        run: npm test --workspace apps/backend
+      - name: Frontend (suite completa, sin --testPathPattern)
+        # Incluye las pruebas preexistentes ERP-PRE-01 de m01.frontend: no se excluyen ni se ocultan.
+        run: npm test --workspace apps/frontend
+
+  web-variants:
+    name: Compilación web de ambas variantes
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --include=dev
+      - name: YJ Nexo ERP (variante por defecto)
+        run: |
+          npm run build:web --workspace apps/frontend
+          grep -q '<title>ERP · Clientes</title>' apps/frontend/dist/index.html
+          if grep -q 'rel="icon"' apps/frontend/dist/index.html; then echo 'Contenido inesperado'; exit 1; fi
+          grep -q 'yj-nexo-api.onrender.com/api/v1' apps/frontend/dist/app.js
+          if grep -q 'munierp-standalone-shell' apps/frontend/dist/app.js; then echo 'Contenido inesperado'; exit 1; fi
+          if grep -q 'munierp-login' apps/frontend/dist/app.js; then echo 'Contenido inesperado'; exit 1; fi
+      - name: MuniERP IA (APP_VARIANT=munierp)
         env:
+          APP_VARIANT: munierp
           EXPO_PUBLIC_API_BASE_URL: /api/v1
-        run: npm run build:web --workspace apps/frontend
+        run: |
+          npm run build:web --workspace apps/frontend
+          grep -q '<title>MuniERP IA · Gestión municipal</title>' apps/frontend/dist/index.html
+          grep -q 'rel="icon"' apps/frontend/dist/index.html
+          test -s apps/frontend/dist/favicon.svg
+          grep -q 'munierp-standalone-shell' apps/frontend/dist/app.js
+          grep -q 'munierp-login' apps/frontend/dist/app.js
+      - name: Variante desconocida debe fallar
+        run: |
+          if APP_VARIANT=desconocida npm run build:web --workspace apps/frontend; then exit 1; fi
+
+  android-variants:
+    name: Compilación Android de ambas variantes
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MUNIERP_QA_URL: https://yj-nexo-munierp-qa.onrender.com/api/v1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci --include=dev
+      - name: Keystore de depuración desechable (no es el de QA; APK no distribuibles)
+        run: keytool -genkeypair -v -keystore apps/frontend/android/app/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI desechable, O=CI, C=MX"
+      - name: Pruebas negativas de configuración
+        working-directory: apps/frontend/android
+        run: |
+          chmod +x gradlew
+          if ./gradlew :app:assembleMunierpRelease -m; then echo "Debió fallar sin variables"; exit 1; fi
+          if ./gradlew :app:assembleRelease -m; then echo "Debió fallar con dos variantes"; exit 1; fi
+          if YJ_APP_VARIANT=munierp MUNIERP_STANDALONE_API_BASE_URL=https://yj-nexo-api.onrender.com/api/v1 MUNIERP_QA_VERSION_CODE=2 ./gradlew :app:assembleMunierpRelease -m; then echo "Debió rechazar la API productiva"; exit 1; fi
+          if YJ_APP_VARIANT=munierp MUNIERP_STANDALONE_API_BASE_URL=$MUNIERP_QA_URL ./gradlew :app:assembleMunierpRelease -m; then echo "Debió exigir versionCode"; exit 1; fi
+          if MUNIERP_STANDALONE_API_BASE_URL=$MUNIERP_QA_URL ./gradlew :app:assembleYjnexoRelease -m; then echo "Debió rechazar URL municipal en YJ Nexo"; exit 1; fi
+      - name: YJ Nexo ERP (flavor yjnexo)
+        working-directory: apps/frontend/android
+        run: ./gradlew :app:assembleYjnexoRelease --console=plain
+      - name: MuniERP IA (flavor munierp)
+        working-directory: apps/frontend/android
+        env:
+          YJ_APP_VARIANT: munierp
+          MUNIERP_QA_VERSION_CODE: '2'
+        run: MUNIERP_STANDALONE_API_BASE_URL=$MUNIERP_QA_URL ./gradlew :app:assembleMunierpRelease --console=plain
+      - name: Verificar paquetes, nombres y bundles
+        run: |
+          AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt
+          Y=apps/frontend/android/app/build/outputs/apk/yjnexo/release/app-yjnexo-release.apk
+          M=apps/frontend/android/app/build/outputs/apk/munierp/release/app-munierp-release.apk
+          $AAPT dump badging $Y | grep -q "package: name='com.erpsystem'"
+          $AAPT dump badging $Y | grep -q "application-label:'YJ Nexo'"
+          $AAPT dump badging $M | grep -q "package: name='com.munierp.ia.qa' versionCode='2'"
+          $AAPT dump badging $M | grep -q "application-label:'MuniERP IA'"
+          unzip -p $Y assets/index.android.bundle | grep -q 'yj-nexo-api.onrender.com/api/v1'
+          if unzip -p $Y assets/index.android.bundle | grep -q 'munierp-standalone-shell'; then echo 'Contenido inesperado'; exit 1; fi
+          unzip -p $M assets/index.android.bundle | grep -q 'munierp-standalone-shell'
+          unzip -p $M assets/index.android.bundle | grep -q "$MUNIERP_QA_URL"
