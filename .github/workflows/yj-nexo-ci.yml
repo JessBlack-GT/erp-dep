@@ -1,0 +1,44 @@
+name: YJ Nexo ERP — CI (sin secretos)
+# PR-1: puerta de CI para pull requests hacia main. Ejecuta las suites completas (sin filtros) y la
+# compilación web original de YJ Nexo, y comprueba que MuniERP IA no entra en el bundle productivo.
+# No usa secretos, no despliega y no compila variantes (pertenecen a PR-2).
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Suites completas backend y frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --include=dev
+      - name: Backend (suite completa)
+        run: npm test --workspace apps/backend
+      - name: Frontend (suite completa, sin filtros)
+        run: npm test --workspace apps/frontend
+
+  web-erp:
+    name: Compilación web original de YJ Nexo
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - run: npm ci --include=dev
+      - name: Web YJ Nexo sin MuniERP en el bundle
+        run: |
+          npm run build:web --workspace apps/frontend
+          grep -q '<title>ERP · Clientes</title>' apps/frontend/dist/index.html
+          grep -q 'yj-nexo-api.onrender.com/api/v1' apps/frontend/dist/app.js
+          if grep -qiE 'munierp|api/municipal' apps/frontend/dist/app.js; then echo 'MuniERP no debe empaquetarse en PR-1'; exit 1; fi
