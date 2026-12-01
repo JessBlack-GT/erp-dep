@@ -58,6 +58,12 @@ assert.match(read('android/app/src/main/java/com/erpsystem/MainApplication.java'
 assert.match(read('android/app/src/main/res/values/strings.xml'), /<string name="app_name">YJ Nexo<\/string>/);
 assert.match(read('android/app/src/munierp/res/values/strings.xml'), /<string name="app_name">MuniERP IA<\/string>/);
 
+// P0-2: scripts Android por variante, sin sintaxis de entorno de Bash.
+const pkgScripts = JSON.parse(read('package.json')).scripts;
+assert.equal(pkgScripts.android, 'node scripts/android-variant.cjs yjnexo');
+assert.equal(pkgScripts['android:munierp'], 'node scripts/android-variant.cjs munierp');
+assert.match(read('scripts/android-variant.cjs'), /munierpDebug/);
+
 // app.json: UTF-8 sin BOM (decisión F0), nombre que exige MainActivity y nombre visible del ERP.
 const appJsonRaw = fs.readFileSync(path.join(root, 'app.json'));
 assert.notDeepEqual([...appJsonRaw.subarray(0, 3)], [0xef, 0xbb, 0xbf], 'app.json debe ir sin BOM');

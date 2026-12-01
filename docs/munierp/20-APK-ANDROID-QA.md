@@ -11,7 +11,8 @@ La franja técnica que indica el entorno queda visible en la web de QA y no se m
 Desde la raíz de `integration/munierp-android-qa` con dependencias instaladas y Android SDK disponible:
 
 ```powershell
-$rp = "C:\Users\jessb\OneDrive\Desktop\RP"
+# Carpeta que contiene los repositorios (padre de la raíz actual). Se puede fijar con $env:YJ_RP_ROOT.
+$rp = if ($env:YJ_RP_ROOT) { $env:YJ_RP_ROOT } else { Split-Path -Parent (Get-Location).Path }
 $apkAnterior = Join-Path $rp "erp-dep\apps\frontend\android\app\build\outputs\apk\release\app-release.apk"
 pwsh -NoProfile -File .\apps\frontend\scripts\build-munierp-android-qa.ps1 -OriginalApk $apkAnterior -OutputDirectory (Join-Path $rp "apk-munierp-qa")
 ```

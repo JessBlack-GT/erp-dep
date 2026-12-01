@@ -107,3 +107,42 @@ test('MuniERP release exige versionCode incremental y conserva la firma de los A
   expect(gradle).toContain('signingConfig(municipalQaRelease ? signingConfigs.municipalQa : signingConfigs.debug)');
   expect(gradle).toContain('El modo QA heredado (YJ_NEXO_ATLAS_QA_ANDROID_RELEASE) solo se admite con la variante yjnexo.');
 });
+
+describe('P0-2: arranque Android de desarrollo por variante (Windows y Linux)', () => {
+  const pkg = JSON.parse(read('package.json'));
+  const { plan } = require('../scripts/android-variant.cjs');
+
+  test('npm run android selecciona yjnexoDebug y android:munierp selecciona munierpDebug', () => {
+    expect(pkg.scripts.android).toBe('node scripts/android-variant.cjs yjnexo');
+    expect(pkg.scripts['android:munierp']).toBe('node scripts/android-variant.cjs munierp');
+    // Sin sintaxis de variables propia de Bash (VAR=valor cmd) que fallaría en PowerShell.
+    for (const name of ['android', 'android:munierp']) expect(pkg.scripts[name]).not.toMatch(/\b[A-Z_]+=/);
+  });
+  test('yjnexo: tarea installYjnexoDebug, com.erpsystem y sin variables municipales', () => {
+    const p = plan('yjnexo', { MUNIERP_STANDALONE_API_BASE_URL: 'https://otro-qa.onrender.com/api/v1', MUNIERP_QA_VERSION_CODE: '7' });
+    expect(p).toMatchObject({ mode: 'yjnexoDebug', task: ':app:installYjnexoDebug', appId: 'com.erpsystem' });
+    expect(p.env.YJ_APP_VARIANT).toBe('yjnexo');
+    expect(p.env.MUNIERP_STANDALONE_API_BASE_URL).toBeUndefined();
+    expect(p.env.MUNIERP_QA_VERSION_CODE).toBeUndefined();
+  });
+  test('munierp: tarea installMunierpDebug, com.munierp.ia.qa, YJ_APP_VARIANT=munierp y URL QA', () => {
+    const p = plan('munierp', {});
+    expect(p).toMatchObject({ mode: 'munierpDebug', task: ':app:installMunierpDebug', appId: 'com.munierp.ia.qa' });
+    expect(p.env.YJ_APP_VARIANT).toBe('munierp');
+    expect(p.env.MUNIERP_STANDALONE_API_BASE_URL).toBe('https://yj-nexo-munierp-qa.onrender.com/api/v1');
+    expect(plan('munierp', { MUNIERP_STANDALONE_API_BASE_URL: 'https://otro-qa.onrender.com/api/v1' }).apiBaseUrl)
+      .toBe('https://otro-qa.onrender.com/api/v1');
+  });
+  test('munierp rechaza la API productiva del ERP y una URL no HTTPS; variante desconocida rechazada', () => {
+    expect(() => plan('munierp', { MUNIERP_STANDALONE_API_BASE_URL: 'https://yj-nexo-api.onrender.com/api/v1' })).toThrow(/no la API productiva/);
+    expect(() => plan('munierp', { MUNIERP_STANDALONE_API_BASE_URL: 'http://qa.onrender.com/api/v1' })).toThrow(/HTTPS/);
+    expect(() => plan('otra', {})).toThrow(/desconocida/);
+  });
+  test('--dry-run no ejecuta Gradle ni la CLI y muestra el plan', () => {
+    const run = spawnSync(process.execPath, [path.join(root, 'scripts/android-variant.cjs'), 'munierp', '--dry-run'], {
+      cwd: root, env: { ...process.env, MUNIERP_STANDALONE_API_BASE_URL: '' }, encoding: 'utf8',
+    });
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout)).toMatchObject({ task: ':app:installMunierpDebug', YJ_APP_VARIANT: 'munierp' });
+  });
+});

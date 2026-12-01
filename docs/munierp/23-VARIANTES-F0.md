@@ -43,6 +43,20 @@ El script de MuniERP:
 
 El APK QA heredado de YJ Nexo (`com.erpsystem`) se genera con `build-munierp-android-qa.ps1`, que ahora usa `:app:assembleYjnexoRelease`.
 
+**Android en desarrollo (debug, P0-2):** con los *flavors*, `installDebug` es ambiguo y `assembleDebug` compila las dos variantes, así que la guardia lo rechaza. Use los scripts del paquete. Funcionan igual en Windows PowerShell y en Linux porque el entorno lo fija `scripts/android-variant.cjs`, no la sintaxis del intérprete de comandos:
+
+```
+npm run android --workspace apps/frontend                    # yjnexoDebug, com.erpsystem
+npm run android:munierp --workspace apps/frontend            # munierpDebug, com.munierp.ia.qa, YJ_APP_VARIANT=munierp
+npm run android --workspace apps/frontend -- --dry-run       # muestra el plan sin ejecutar
+npm run android:munierp --workspace apps/frontend -- --assemble   # solo compila el APK debug
+```
+
+- `android:munierp` usa `MUNIERP_STANDALONE_API_BASE_URL` si está definida y, si no, la API QA `https://yj-nexo-munierp-qa.onrender.com/api/v1`. Rechaza la API productiva del ERP.
+- Los demás argumentos (`--deviceId`, `--port`…) se pasan a `react-native run-android`.
+- La CLI es la de React Native 0.72 (`@react-native-community/cli`); Expo no es dependencia del proyecto.
+- Al cambiar de variante, cierre Metro si ya estaba abierto.
+
 ## Guardias
 
 `android/app/build.gradle` (en `gradle.taskGraph.whenReady`) rechaza:

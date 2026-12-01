@@ -6,7 +6,8 @@ on:
   push:
     branches: [feature/munierp-standalone]
   pull_request:
-    branches: [feature/munierp-standalone]
+    # P0-1: también en PR hacia main, para que la integración tenga puerta de CI. Sin secretos ni despliegue.
+    branches: [feature/munierp-standalone, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -101,6 +102,15 @@ jobs:
           YJ_APP_VARIANT: munierp
           MUNIERP_QA_VERSION_CODE: '2'
         run: MUNIERP_STANDALONE_API_BASE_URL=$MUNIERP_QA_URL ./gradlew :app:assembleMunierpRelease --console=plain
+      - name: Debug de ambas variantes con los comandos npm (P0-2)
+        working-directory: apps/frontend
+        run: |
+          node scripts/android-variant.cjs yjnexo --dry-run | grep -q '"task": ":app:installYjnexoDebug"'
+          node scripts/android-variant.cjs munierp --dry-run | grep -q '"task": ":app:installMunierpDebug"'
+          npm run android -- --assemble
+          MUNIERP_STANDALONE_API_BASE_URL=$MUNIERP_QA_URL npm run android:munierp -- --assemble
+          test -s android/app/build/outputs/apk/yjnexo/debug/app-yjnexo-debug.apk
+          test -s android/app/build/outputs/apk/munierp/debug/app-munierp-debug.apk
       - name: Verificar paquetes, nombres y bundles
         run: |
           AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt
