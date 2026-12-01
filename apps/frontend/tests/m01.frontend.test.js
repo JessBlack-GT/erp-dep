@@ -193,10 +193,23 @@ test('edit excludes password role and internal fields', async () => {
 test('detail confirms status before sending', async () => {
   const ui = render(<UserDetail navigation={navigation} route={{ params: { id: item._id } }} />);
   await waitFor(() => expect(ui.getByText('Desactivar usuario')).toBeTruthy());
+  // D-6 · Antes: no se comprobaba la cancelación.
+  // Ahora: cancelar cierra la confirmación sin enviar ningún cambio.
+  fireEvent.press(ui.getByText('Desactivar usuario'));
+  fireEvent.press(ui.getByText('Cancelar cambio'));
+  expect(ui.queryByText('Confirmar cambio')).toBeNull();
+  expect(userService.changeStatus).not.toHaveBeenCalled();
   fireEvent.press(ui.getByText('Desactivar usuario'));
   expect(userService.changeStatus).not.toHaveBeenCalled();
   fireEvent.press(ui.getByText('Confirmar cambio'));
-  await waitFor(() => expect(ui.getByText('Estado: inactive')).toBeTruthy());
+  // D-6 · Antes: getByText('Estado: inactive') (texto previo al diseño de d5b64b0).
+  // Ahora: se envía exactamente un cambio con el estado correcto, la insignia muestra «inactive»
+  // y la acción disponible pasa a «Activar usuario».
+  await waitFor(() => expect(ui.getByText('Activar usuario')).toBeTruthy());
+  expect(userService.changeStatus).toHaveBeenCalledTimes(1);
+  expect(userService.changeStatus).toHaveBeenCalledWith(item._id, 'inactive');
+  expect(ui.getByText('inactive')).toBeTruthy();
+  expect(ui.queryByText('Confirmar cambio')).toBeNull();
 });
 test('detail assigns allowed role', async () => {
   const ui = render(<UserDetail navigation={navigation} route={{ params: { id: item._id } }} />);
@@ -214,8 +227,15 @@ test('protected superadmin has no lifecycle controls', async () => {
 });
 test('roles distinguish protected system and editable custom roles', async () => {
   const ui = render(<RolesScreen />);
-  await waitFor(() => expect(ui.getByText('user — Sistema protegido')).toBeTruthy());
+  // D-6 · Antes: getByText('user — Sistema protegido') (nombre y tipo en un solo texto).
+  // Ahora: con el diseño de d5b64b0 el nombre y el tipo son elementos separados; se comprueba
+  // el número exacto de roles protegidos (user, sales) y personalizados (qa_custom).
+  await waitFor(() => expect(ui.getByText('user')).toBeTruthy());
+  expect(ui.getAllByText('Sistema protegido')).toHaveLength(2);
+  expect(ui.getAllByText('Personalizado')).toHaveLength(1);
   expect(ui.queryByText('Editar rol user')).toBeNull();
+  // D-6 · Antes: solo se comprobaba el rol del sistema «user». Ahora: también «sales».
+  expect(ui.queryByText('Editar rol sales')).toBeNull();
   expect(ui.getByText('Editar rol qa_custom')).toBeTruthy();
 });
 test('roles select registered permissions and create', async () => {
@@ -250,8 +270,14 @@ test('roles update custom role only', async () => {
 test('roles read only hides create/edit', async () => {
   usePermissions.mockReturnValue((p) => p === 'roles.read');
   const ui = render(<RolesScreen />);
-  await waitFor(() => expect(ui.getByText('user — Sistema protegido')).toBeTruthy());
+  // D-6 · Antes: esperaba el texto 'user — Sistema protegido'.
+  // Ahora: espera a que el listado cargue (rol «user» y sus 2 insignias de sistema protegido)
+  // y mantiene las aserciones de solo lectura.
+  await waitFor(() => expect(ui.getByText('user')).toBeTruthy());
+  expect(ui.getAllByText('Sistema protegido')).toHaveLength(2);
+  expect(roleService.getAll).toHaveBeenCalled();
   expect(ui.queryByText('Crear rol')).toBeNull();
+  expect(ui.queryByText('Editar rol sales')).toBeNull();
   expect(ui.queryByText('Editar rol qa_custom')).toBeNull();
 });
 test('password screen validates confirmation', () => {
