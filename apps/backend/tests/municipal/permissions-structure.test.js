@@ -91,8 +91,15 @@ describe('MuniERP — frontera de módulo (MT-61)', () => {
   });
 
   it('el ERP no importa el módulo municipal y no lo monta por defecto', async () => {
-    for (const file of walk(SRC).filter((f) => !f.startsWith(MODULE + path.sep)))
-      assert.ok(!requiresOf(file).some((r) => r.includes('municipal')), path.relative(SRC, file));
+    // C-01: la única excepción es server.js → modules/municipal/activation (activación explícita,
+    // desactivada por defecto y rechazada en producción). app.js, rutas y el resto del ERP siguen sin importarlo.
+    const SERVER = path.join(SRC, 'server.js');
+    for (const file of walk(SRC).filter((f) => !f.startsWith(MODULE + path.sep))) {
+      const municipal = requiresOf(file).filter((r) => r.includes('municipal'));
+      // La apertura MongoDB de QA (preflight, permisos y esquema) se inyecta desde el script ya existente.
+      if (file === SERVER) assert.deepStrictEqual(municipal, ['./modules/municipal/activation', '../scripts/municipal-atlas-qa.cjs'], 'server.js');
+      else assert.deepStrictEqual(municipal, [], path.relative(SRC, file));
+    }
     const res = await require('supertest')(require('../../src/app')).get('/api/municipal/v1/me/memberships').expect(404);
     assert.strictEqual(res.body.error, 'Ruta no encontrada');
   });
