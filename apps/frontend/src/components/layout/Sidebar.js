@@ -19,12 +19,21 @@ import {
 import { Text } from '../common/Text';
 import { IconButton } from '../common/IconButton';
 import { brandAssets } from '../../assets';
-import { useMunicipalAccess } from '../../features/municipal/MunicipalAccess';
 import { usePermissions } from '../../hooks/usePermissions';
 import { semanticColors, spacing, radius, zIndex } from '../../theme';
 
+// Bandera de activación de MuniERP IA dentro de YJ Nexo ERP (desactivada por defecto). Solo una compilación
+// con YJ_MUNICIPAL_ENABLED=true incluye el módulo; se compara en cada punto para que esbuild/Metro eliminen
+// el código municipal del paquete del ERP cuando está desactivada.
+const NO_MEMBERSHIPS = Object.freeze({ memberships: Object.freeze([]) });
+const useMunicipalAccess = process.env.YJ_MUNICIPAL_ENABLED === 'true'
+  ? require('../../features/municipal/MunicipalAccess').useMunicipalAccess
+  : () => NO_MEMBERSHIPS;
+
 export const NAV_ITEMS = [
-  { id: 'Municipal', label: 'MuniERP IA', icon: '🏛️', municipalityRequired: true, route: 'Municipal' },
+  ...(process.env.YJ_MUNICIPAL_ENABLED === 'true'
+    ? [{ id: 'Municipal', label: 'MuniERP IA', icon: '🏛️', municipalityRequired: true, route: 'Municipal' }]
+    : []),
   { id: 'Sales', label: 'Ventas', icon: '🧾', permission: 'commercial.read', route: 'Sales' },
   { id: 'Users', label: 'Usuarios', icon: '👤', permission: 'users.read', route: 'Users' },
   { id: 'Roles', label: 'Roles y permisos', icon: '🔐', permission: 'roles.read', route: 'Roles' },

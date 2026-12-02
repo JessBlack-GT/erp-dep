@@ -9,8 +9,14 @@ import { NavigationContainer } from '@react-navigation/native';
 import { AuthProvider } from '../context/AuthContext';
 import { ThemeProvider } from '../context/ThemeContext';
 import { ApiProvider } from '../context/ApiContext';
-import { MunicipalAccessProvider } from '../features/municipal/MunicipalAccess';
 import { MainNavigator } from './navigation/MainNavigator';
+
+// Bandera de activación de MuniERP IA dentro de YJ Nexo ERP (desactivada por defecto). Solo una compilación
+// con YJ_MUNICIPAL_ENABLED=true incluye el módulo; se compara en cada punto para que esbuild/Metro eliminen
+// el código municipal del paquete del ERP cuando está desactivada.
+const MunicipalAccessProvider = process.env.YJ_MUNICIPAL_ENABLED === 'true'
+  ? require('../features/municipal/MunicipalAccess').MunicipalAccessProvider
+  : function MunicipalDisabled({ children }) { return children; };
 
 export const linking = {
   prefixes: ['https://erp-dep.pages.dev'],
@@ -36,7 +42,7 @@ export const linking = {
       UserForm: 'UserForm',
       Roles: 'Roles',
       Password: 'Password',
-      Municipal: 'municipal',
+      ...(process.env.YJ_MUNICIPAL_ENABLED === 'true' ? { Municipal: 'municipal' } : {}),
     },
   },
 };

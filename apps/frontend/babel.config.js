@@ -4,6 +4,10 @@ module.exports = function (api) {
   const qaBaseUrl = atlasRelease ? 'https://yj-nexo-munierp-qa.onrender.com/api/v1' : '';
   const standaloneBaseUrl = api.cache.using(() => process.env.MUNIERP_STANDALONE_API_BASE_URL || '');
   const appVariant = api.cache.using(() => process.env.YJ_APP_VARIANT || 'yjnexo');
+  // Bandera de MuniERP IA dentro del ERP: se fija en la compilación (desactivada por defecto). En Jest se deja
+  // como lectura en tiempo de ejecución para poder probar ambos estados.
+  const municipalEnabled = api.cache.using(() => appVariant === 'yjnexo' && process.env.YJ_MUNICIPAL_ENABLED === 'true');
+  const inlineMunicipalFlag = api.cache.using(() => process.env.NODE_ENV !== 'test');
   if (!['yjnexo', 'munierp'].includes(appVariant)) {
     throw new Error('YJ_APP_VARIANT debe ser "yjnexo" o "munierp".');
   }
@@ -16,6 +20,10 @@ module.exports = function (api) {
     plugins: [({ types: t }) => ({
       visitor: {
         MemberExpression(path, state) {
+          if (inlineMunicipalFlag && path.matchesPattern('process.env.YJ_MUNICIPAL_ENABLED')) {
+            path.replaceWith(t.stringLiteral(municipalEnabled ? 'true' : 'false'));
+            return;
+          }
           if (!/[\\/]src[\\/]constants[\\/]api-target\.js$/.test(state.filename || '')) return;
           if (path.matchesPattern('process.env.YJ_APP_VARIANT')) {
             path.replaceWith(t.stringLiteral(appVariant));

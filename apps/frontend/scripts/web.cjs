@@ -28,6 +28,7 @@ if (!variant) {
   console.error(`Web build: FAILED (APP_VARIANT desconocida: "${variantName}". Use "yjnexo" o "munierp")`);
   process.exit(1);
 }
+const municipalEnabled = variantName === 'yjnexo' && process.env.YJ_MUNICIPAL_ENABLED === 'true';
 const apiBaseUrl =
   process.env.EXPO_PUBLIC_API_BASE_URL ||
   process.env.PUBLIC_API_BASE_URL ||
@@ -59,6 +60,8 @@ async function main() {
       'process.env.YJ_NEXO_LOCAL_QA': JSON.stringify('0'),
       // En web la URL municipal llega por EXPO_PUBLIC_API_BASE_URL; estas dos quedan vacías/fijas.
       'process.env.YJ_APP_VARIANT': JSON.stringify(variantName),
+      // MuniERP IA dentro del ERP: desactivada salvo YJ_MUNICIPAL_ENABLED=true explícito en la variante yjnexo.
+      'process.env.YJ_MUNICIPAL_ENABLED': JSON.stringify(municipalEnabled ? 'true' : 'false'),
       'process.env.MUNIERP_STANDALONE_API_BASE_URL': JSON.stringify(''),
       'process.env.PUBLIC_API_BASE_URL': JSON.stringify(apiBaseUrl),
       'process.env.EXPO_PUBLIC_API_BASE_URL': JSON.stringify(apiBaseUrl),
