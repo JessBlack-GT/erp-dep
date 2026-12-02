@@ -13,6 +13,8 @@ const AUDIT = 'municipal_audit_events';
 const DESTRUCTIVE = Object.freeze(['remove', 'dropCollection', 'dropDatabase', 'dropIndex', 'renameCollectionSameDB',
   'collMod', 'convertToCapped', 'compact', 'anyAction', 'createUser', 'dropUser', 'grantRole', 'revokeRole',
   'createRole', 'dropRole', 'updateRole', 'changePassword', 'changeCustomData', 'enableSharding']);
+/** Acciones de instalación: solo munierp_qa_setup puede tenerlas; la cuenta de aplicación nunca crea estructura. */
+const SETUP_ONLY = Object.freeze(['createCollection', 'createIndex']);
 
 const hostOf = (uri) => { try { return new URL(uri).hostname.toLowerCase(); } catch (_) { return ''; } };
 
@@ -51,6 +53,8 @@ function evaluateAppPrivileges(authInfo) {
     if (!resource || resource.cluster || resource.anyResource || resource.db !== DB) problems.push(`Privilegio fuera de ${DB}: ${where}`);
     const destructive = actions.filter((a) => DESTRUCTIVE.includes(a));
     if (destructive.length) problems.push(`Acciones destructivas en ${where}: ${destructive.join(', ')}`);
+    const setupOnly = actions.filter((a) => SETUP_ONLY.includes(a));
+    if (setupOnly.length) problems.push(`Acciones de instalación en ${where}: ${setupOnly.join(', ')} (exclusivas de munierp_qa_setup)`);
   }
   // Acciones que aplican a la bitácora: privilegios sobre toda la base (o sin base) o sobre la colección canónica.
   const applies = (r) => r && (r.anyResource || r.cluster || ((r.db === DB || r.db === '') && (r.collection === '' || r.collection === AUDIT)));
@@ -60,4 +64,4 @@ function evaluateAppPrivileges(authInfo) {
   return { ok: problems.length === 0, problems };
 }
 
-module.exports = { APP_USER, DB, AUDIT, DESTRUCTIVE, appUriProvided, validateAppUri, evaluateAppPrivileges, hostOf };
+module.exports = { APP_USER, DB, AUDIT, DESTRUCTIVE, SETUP_ONLY, appUriProvided, validateAppUri, evaluateAppPrivileges, hostOf };
