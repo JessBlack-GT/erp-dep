@@ -432,7 +432,7 @@ const CASES = [
       assert.strictEqual(mongo.db.databaseName, 'munierp_qa');
     } },
   { id: 'RC-32', area: 'Documentos privados', level: 'L3', title: 'GridFS: binario fuera de la transacción, PENDIENTE huérfano conciliable, sha256 verificado al leer',
-    verify: 'Cortar la subida a GridFS tras insertar metadatos → queda PENDIENTE; la conciliación lo reporta sin borrar.',
+    verify: 'Cortar la subida a GridFS tras insertar metadatos (fragmento escrito, sin files.files; sin abort ni remove) → queda PENDIENTE; la conciliación lo reporta sin borrar.',
     async run({ mongo, store, storage }) {
       const crypto = require('crypto');
       const key = crypto.randomBytes(16).toString('hex');
@@ -440,10 +440,17 @@ const CASES = [
       const uploadedAt = new Date(Date.now() - 3600 * 1000);
       const doc = { id: store.newId(), municipalityId: A, requestId: 'rc32', folio: 'SJH-OBP-SOL-2026-000001', mimeType: 'application/pdf', size: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), storageKey: key, status: 'PENDIENTE', confidentiality: 'PUBLICA', uploadedAt };
       await store.insertDocument(doc);
-      // Subida interrumpida: el flujo se aborta antes de cerrar (sin documento completo en files.files).
-      const upload = mongo.bucket.openUploadStream(key);
-      upload.write(bytes.subarray(0, 4));
-      await upload.abort();
+      // Subida interrumpida de forma DETERMINISTA y sin abort(): GridFSBucketWriteStream.abort() borra los fragmentos
+      // (chunks.deleteMany → acción `remove`), que ninguna cuenta de QA tiene por diseño. Se simula la caída real del
+      // proceso: con fragmentos de 4 bytes, escribir exactamente 4 bytes obliga al controlador a insertar el fragmento y
+      // a confirmar el callback tras el acuse del servidor; el flujo se abandona sin end(), así que files.files no existe.
+      const chunkSizeBytes = 4;
+      const upload = mongo.bucket.openUploadStream(key, { chunkSizeBytes });
+      await new Promise((resolve, reject) => upload.write(bytes.subarray(0, chunkSizeBytes), (e) => (e ? reject(e) : resolve())));
+      const chunksColl = mongo.db.collection(`${mongo.names.files}.chunks`);
+      const filesColl = mongo.db.collection(`${mongo.names.files}.files`);
+      assert.strictEqual(await chunksColl.countDocuments({ files_id: upload.id }), 1, 'binario incompleto: queda un fragmento huérfano');
+      assert.strictEqual(await filesColl.countDocuments({ filename: key }), 0, 'sin documento de archivo: la subida no terminó');
       assert.strictEqual(await code(storage.get(key)), 'NOT_FOUND', 'sin binario utilizable');
       assert.deepStrictEqual((await store.pendingDocuments(A, new Date())).map((d) => d.id), [doc.id], 'conciliable');
       assert.strictEqual((await store.documentsOf(A, 'rc32'))[0].status, 'PENDIENTE', 'nada se borró ni se marcó');
@@ -451,6 +458,9 @@ const CASES = [
       await storage.put(key, bytes);
       const back = await storage.get(key);
       assert.strictEqual(crypto.createHash('sha256').update(back).digest('hex'), doc.sha256);
+      assert.strictEqual(await filesColl.countDocuments({ filename: key }), 1, 'un único archivo completo con la clave');
+      // El fragmento huérfano de la subida interrumpida no contamina el binario válido (otro files_id).
+      assert.strictEqual(await chunksColl.countDocuments({ files_id: upload.id }), 1, 'el huérfano se conserva para conciliación manual');
       // El índice único de files.filename impide un segundo binario con la misma clave (también en carrera).
       const second = await new Promise((resolve) => {
         const up = mongo.bucket.openUploadStream(key);
