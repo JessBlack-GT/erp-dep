@@ -1,7 +1,19 @@
 # modules/municipal — MuniERP IA (Fase 1, preparación)
 
-**Estado: NO MONTADO** (capa HTTP lista desde F1-04). Nada en `app.js` ni en `routes/index.js` importa este módulo (verificado por
-`tests/municipal/permissions-structure.test.js`). Montarlo es la dependencia **C-01** de Codex.
+**Estado: NO MONTADO por defecto** (capa HTTP lista desde F1-04). Nada en `app.js` ni en `routes/index.js` importa este módulo (verificado por
+`tests/municipal/permissions-structure.test.js`).
+
+**C-01 (activación explícita):** `server.js` es el único punto que puede montarlo, a través de `activation.js`, y solo si se cumplen todas estas condiciones:
+
+- `MUNICIPAL_API_ENABLED=true`.
+- `NODE_ENV≠production`. Producción se rechaza siempre.
+- `MUNICIPAL_API_ENVIRONMENT` vale `qa`, `development` o `test`.
+- La persistencia es una de estas dos:
+  - `mongo`, con la guardia de QA aprobada y apertura con preflight;
+  - `memory`, solo en local y nunca en Render.
+
+La identidad es siempre la del ERP. Un rechazo deja el ERP igual que antes.
+Ver `tests/municipal/c01-activation.test.js`.
 
 | Carpeta | Contenido | RQ |
 |---|---|---|

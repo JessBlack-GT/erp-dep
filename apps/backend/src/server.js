@@ -6,18 +6,47 @@
  * ============================================
  */
 
-const app = require('./app');
+const defaultApp = require('./app');
+const { createApp } = require('./app');
 const { connectDB } = require('./config/database');
 const { logger } = require('./shared/utils/logger');
 
 const PORT = process.env.PORT || 3000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
+const EMPTY_MUNICIPAL_SEED = Object.freeze({ municipalities: [], dependencies: [], memberships: [] });
+
+/**
+ * C-01: único punto de montaje de la API municipal. Desactivada por defecto y rechazada en producción
+ * (modules/municipal/activation.js). Si no se cumplen las condiciones, o la apertura falla, el ERP arranca
+ * igual que siempre, sin la API municipal.
+ */
+async function resolveApp() {
+  if (process.env.MUNICIPAL_API_ENABLED !== 'true') return defaultApp;
+  const { buildMunicipalMount } = require('./modules/municipal/activation');
+  try {
+    const mount = await buildMunicipalMount({
+      env: process.env,
+      // QA autorizada: preflight de solo lectura, permisos y esquema; sin semillas (no escribe datos).
+      openMongo: (env) => require('../scripts/municipal-atlas-qa.cjs').openAtlasQa({ env, seed: EMPTY_MUNICIPAL_SEED }),
+    });
+    if (!mount.router) {
+      logger.warn('API municipal NO montada: ' + mount.reasons.join('; '));
+      return defaultApp;
+    }
+    logger.info(`API municipal montada en /api/municipal/v1 (C-01, entorno ${process.env.MUNICIPAL_API_ENVIRONMENT}, persistencia ${mount.store})`);
+    return createApp({ municipalRouter: mount.router });
+  } catch (error) {
+    logger.error('API municipal NO montada: la apertura de su persistencia falló');
+    return defaultApp;
+  }
+}
 
 async function startServer() {
   try {
     // Conectar a MongoDB Atlas
     await connectDB();
     await require('./modules/sales/sales.setup')();
+    const app = await resolveApp();
 
     // Iniciar servidor
     const server = app.listen(PORT, () => {
