@@ -49,6 +49,11 @@ if (process.env.NODE_ENV !== 'test') {
 app.use(requestLogger);
 
 // Rate Limiting
+// Render sondea GET /api/v1/ready cada pocos segundos desde un origen fijo; si la sonda contara para
+// el limitador global agotaría el cupo y el health check recibiría 429. Solo se excluye esa ruta
+// exacta (sin depender de la IP ni de cabeceras); /health y el resto de /api siguen limitados.
+const isReadinessProbe = (req) => req.method === 'GET' && `${req.baseUrl}${req.path}` === '/api/v1/ready';
+
 const limiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
   max: parseInt(process.env.RATE_LIMIT_MAX) || 100,
@@ -58,6 +63,7 @@ const limiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
+  skip: isReadinessProbe,
 });
 app.use('/api/', limiter);
 
