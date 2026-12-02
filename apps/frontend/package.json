@@ -5,7 +5,8 @@
   "main": "src/app/App.js",
   "scripts": {
     "start": "node scripts/web.cjs",
-    "android": "expo run:android",
+    "android": "node scripts/android-variant.cjs yjnexo",
+    "android:munierp": "node scripts/android-variant.cjs munierp",
     "ios": "expo run:ios",
     "web": "node scripts/web.cjs",
     "test": "jest --watch=false --runInBand",

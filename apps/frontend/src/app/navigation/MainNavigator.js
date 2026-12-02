@@ -34,6 +34,12 @@ function createShellScreen(ScreenComponent, activeRoute, title) {
 }
 
 // Shell-wrapped screen components
+// Bandera de activación de MuniERP IA dentro de YJ Nexo ERP (desactivada por defecto). Solo una compilación
+// con YJ_MUNICIPAL_ENABLED=true incluye el módulo; se compara en cada punto para que esbuild/Metro eliminen
+// el código municipal del paquete del ERP cuando está desactivada.
+const MunicipalWithShell = process.env.YJ_MUNICIPAL_ENABLED === 'true'
+  ? createShellScreen(require('../../features/municipal/MunicipalScreen').MunicipalScreen, 'Municipal', 'MuniERP IA')
+  : null;
 const CustomersWithShell = createShellScreen(CustomersScreen, 'Customers', 'Clientes');
 const CustomerDetailWithShell = createShellScreen(
   CustomerDetailScreen,
@@ -157,6 +163,9 @@ export function MainNavigator() {
             <Stack.Screen name="UserForm" component={UserFormWithShell} />
           )}
           {can('roles.read') && <Stack.Screen name="Roles" component={RolesWithShell} />}
+          {process.env.YJ_MUNICIPAL_ENABLED === 'true' && (
+            <Stack.Screen name="Municipal" component={MunicipalWithShell} options={{ title: 'MuniERP IA' }} />
+          )}
           <Stack.Screen name="Password" component={PasswordWithShell} />
         </>
       )}
