@@ -15,6 +15,7 @@ const { createTransactionRunner } = require('../../../src/modules/municipal/pers
 const { createGridFsStorage } = require('../../../src/modules/municipal/persistence/mongo/gridfs-storage');
 const { applySetup } = require('../../../src/modules/municipal/persistence/mongo/setup-plan');
 const { collectionNames } = require('../../../src/modules/municipal/persistence/mongo/collections');
+const { validateAppUri } = require('./app-privileges');
 
 function createMongoContractEnvFactory({ env = process.env } = {}) {
   // Carga diferida: el controlador solo se requiere si la guardia ya autorizó.
@@ -50,6 +51,20 @@ function createMongoContractEnvFactory({ env = process.env } = {}) {
           db, prefix, names, client, bucket,
           /** Segunda conexión independiente (RC-35); el caso la cierra. */
           newClient: async () => { const c = new MongoClient(env.MUNICIPAL_QA_URI, { readPreference: 'primary' }); await c.connect(); return c; },
+          /**
+           * RC-33 (R1): connectionStatus de la cuenta de aplicación por una conexión INDEPENDIENTE de solo lectura.
+           * Valida antes de conectar que es munierp_qa_app sobre munierp_qa en el mismo clúster QA de la suite.
+           */
+          appConnectionStatus: async () => {
+            const check = validateAppUri(env.MUNICIPAL_QA_APP_URI || '', { setupUri: env.MUNICIPAL_QA_URI, expectedHost: env.MUNICIPAL_QA_EXPECTED_HOST || '' });
+            if (!check.ok) throw new Error('MUNICIPAL_QA_APP_URI rechazada: ' + check.reasons.join('; '));
+            const appClient = new MongoClient(env.MUNICIPAL_QA_APP_URI, { readPreference: 'primary', appName: 'munierp-rc33-solo-lectura' });
+            await appClient.connect();
+            try {
+              const status = await appClient.db('munierp_qa').command({ connectionStatus: 1, showPrivileges: true });
+              return status.authInfo || {};
+            } finally { await appClient.close(); }
+          },
           /** Mediciones para la evidencia (sin datos personales). */
           record: (caseId, values) => metrics.push({ caseId, prefix, at: new Date().toISOString(), ...values }),
         },

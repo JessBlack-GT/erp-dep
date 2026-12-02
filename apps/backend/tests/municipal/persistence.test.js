@@ -130,8 +130,13 @@ describe('F1-14 — preparación L3 (sin MongoDB)', () => {
     for (const kind of ['memory', 'mongo-double']) {
       for (const c of CASES) assert.strictEqual(decideCase(c, kind), c.level === 'L3' ? 'pending' : 'run', `${kind} ${c.id}`);
     }
-    for (const c of CASES) assert.strictEqual(decideCase(c, 'mongo'), 'run', c.id);
-    assert.strictEqual(decideCase({ level: 'L3' }, 'mongo'), 'pending', 'un L3 sin implementación sigue pendiente');
+    // Con MongoDB real y todas sus condiciones, todo se ejecuta.
+    const full = { MUNICIPAL_QA_APP_URI: 'mongodb+srv://munierp_qa_app:x@cluster0.qa.mongodb.net/munierp_qa?authSource=admin' };
+    for (const c of CASES) assert.strictEqual(decideCase(c, 'mongo', full), 'run', c.id);
+    assert.strictEqual(decideCase({ level: 'L3' }, 'mongo', full), 'pending', 'un L3 sin implementación sigue pendiente');
+    // R1: sin MUNICIPAL_QA_APP_URI, RC-33 queda PENDIENTE (nunca aprobado) y el resto de L3 se ejecuta.
+    for (const c of CASES) assert.strictEqual(decideCase(c, 'mongo', {}), c.id === 'RC-33' ? 'pending' : 'run', `sin URI ${c.id}`);
+    assert.strictEqual(decideCase(CASES.find((c) => c.id === 'RC-33'), 'mongo', { MUNICIPAL_QA_APP_URI: '' }), 'pending');
   });
 
   it('en este entorno la guardia no autoriza: el ejecutor real queda omitido y su entorno de conexión no se carga', () => {

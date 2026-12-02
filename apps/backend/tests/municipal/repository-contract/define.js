@@ -17,11 +17,14 @@ const { assertRepositoryPort } = require('../../../src/modules/municipal/persist
 /**
  * Decisión explícita por caso: 'run' o 'pending'. Sin MongoDB real autorizado (`kind !== 'mongo'`),
  * todo L3 queda PENDIENTE: nunca se aprueba por ausencia de la base.
- * @param {{ level: string, run?: Function }} c @param {string} kind
+ * Un L3 con `requires` (p. ej. RC-33: MUNICIPAL_QA_APP_URI) también queda PENDIENTE si falta su condición.
+ * @param {{ level: string, run?: Function, requires?: { env: string, check: Function } }} c @param {string} kind
+ * @param {Record<string, string|undefined>} [env]
  */
-function decideCase(c, kind) {
+function decideCase(c, kind, env = process.env) {
   if (c.level !== 'L3') return 'run';
-  return kind === 'mongo' && typeof c.run === 'function' ? 'run' : 'pending';
+  if (kind !== 'mongo' || typeof c.run !== 'function') return 'pending';
+  return c.requires && !c.requires.check(env) ? 'pending' : 'run';
 }
 
 function defineRepositoryContract(impl) {
@@ -32,7 +35,11 @@ function defineRepositoryContract(impl) {
         for (const c of CASES.filter((x) => x.area === area)) {
           const label = c.level === 'L2' && impl.kind === 'mongo' ? 'L2 concurrencia en MongoDB real' : LEVEL_LABEL[c.level];
           const title = `${c.id} [${label}] ${c.title}`;
-          if (decideCase(c, impl.kind) === 'pending') { it(`${title} — pendiente: ${c.verify}`); continue; }
+          if (decideCase(c, impl.kind) === 'pending') {
+            const missing = impl.kind === 'mongo' && c.requires ? ` (falta ${c.requires.env})` : '';
+            it(`${title} — pendiente${missing}: ${c.verify}`);
+            continue;
+          }
           it(title, async () => {
             const env = await impl.createEnv();
             try {

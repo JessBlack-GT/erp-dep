@@ -17,6 +17,7 @@ const assert = require('assert');
 const { requestDoc, auditEvent, A, B, OBP_A, NOW, fx } = require('./seed');
 const { allOperations } = require('../../../src/modules/municipal/persistence/repository-port');
 const { verifySetup } = require('../../../src/modules/municipal/persistence/mongo/setup-plan');
+const { appUriProvided, evaluateAppPrivileges } = require('./app-privileges');
 
 const code = async (promise) => {
   try { await promise; } catch (e) { return e.code || e.message; }
@@ -459,19 +460,16 @@ const CASES = [
       });
       assert.ok(second && second.code === 11000, 'el servidor rechaza el duplicado por índice');
     } },
-  { id: 'RC-33', area: 'Historial y auditoría', level: 'L3', title: 'el usuario de aplicación no puede modificar ni borrar municipal_audit_events (rol de Atlas)',
-    verify: 'Privilegios efectivos del usuario de la app sobre municipal_audit_events: sin update ni remove (comprobación de solo lectura).',
+  { id: 'RC-33', area: 'Historial y auditoría', level: 'L3', title: 'la cuenta de aplicación no puede modificar ni borrar municipal_audit_events (rol de Atlas, conexión independiente)',
+    verify: 'Privilegios efectivos de munierp_qa_app por una segunda conexión de solo lectura (MUNICIPAL_QA_APP_URI): sin update ni remove sobre la bitácora y sin acciones destructivas.',
+    // R1: la suite usa munierp_qa_setup (update en toda la base por los prefijos dinámicos); RC-33 evalúa la cuenta
+    // de aplicación real. Sin MUNICIPAL_QA_APP_URI queda PENDIENTE (define.js), nunca aprobado.
+    requires: { env: 'MUNICIPAL_QA_APP_URI', check: appUriProvided },
     async run({ mongo }) {
-      // Solo lectura: se inspeccionan los privilegios efectivos; no se intenta modificar ni borrar.
-      // Se usa el nombre canónico (sin prefijo de prueba), que es el que tendrá el rol de Atlas.
-      const status = await mongo.db.command({ connectionStatus: 1, showPrivileges: true });
-      const privileges = (status.authInfo && status.authInfo.authenticatedUserPrivileges) || [];
-      const audit = 'municipal_audit_events';
-      const applies = (r) => r && (r.anyResource || r.cluster || ((r.db === 'munierp_qa' || r.db === '') && (r.collection === '' || r.collection === audit)));
-      const actions = new Set(privileges.filter((p) => applies(p.resource)).flatMap((p) => p.actions));
-      assert.ok(actions.has('insert') && actions.has('find'), 'la app debe poder insertar y leer la bitácora');
-      for (const forbidden of ['update', 'remove', 'dropCollection', 'collMod', 'anyAction'])
-        assert.ok(!actions.has(forbidden), `la app no debe tener ${forbidden} sobre ${audit}`);
+      // Solo lectura: connectionStatus por una conexión propia de la cuenta de aplicación; no se intenta escribir.
+      const authInfo = await mongo.appConnectionStatus();
+      const verdict = evaluateAppPrivileges(authInfo);
+      assert.ok(verdict.ok, verdict.problems.join('; '));
     } },
   { id: 'RC-34', area: 'Historial y auditoría', level: 'L3', title: 'historial con $push bajo concurrencia real y medición del tamaño del documento (límite 16 MB)',
     verify: 'Muchas transiciones concurrentes con versión; tamaño BSON medido frente al umbral de la decisión diferida.',
