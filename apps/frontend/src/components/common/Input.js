@@ -108,7 +108,6 @@ export function Input({
           autoCapitalize={autoCapitalize}
           onFocus={handleFocus}
           onBlur={handleBlur}
-          accessibilityRole="search"
           accessibilityLabel={accessibilityLabel || label || placeholder}
           accessibilityState={{ disabled, invalid: hasError }}
           testID={testID}
